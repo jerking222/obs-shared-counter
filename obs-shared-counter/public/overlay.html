@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OBS Shared Counter – Overlay</title>
+<style>
+  html, body { height:100%; margin:0; background:transparent; }
+  body { display:grid; place-items:center; font-family: system-ui,Segoe UI,Roboto,Arial,sans-serif; user-select:none; -webkit-user-select:none; }
+  .counter { font-size: clamp(48px, 16vw, 200px); font-weight: 900; color:#fff;
+    text-shadow: 0 2px 6px rgba(0,0,0,.5), 0 0 1px rgba(0,0,0,.9); }
+</style>
+</head>
+<body>
+  <div class="counter" id="count">0</div>
+<script>
+(function(){
+  const params = new URLSearchParams(location.search);
+  const room = params.get('room') || 'default';
+
+  const countEl = document.getElementById('count');
+
+  function connect(){
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${proto}://${location.host}?room=${encodeURIComponent(room)}`);
+    ws.onmessage = (ev)=>{
+      try {
+        const msg = JSON.parse(ev.data);
+        if (!msg || msg.room !== room) return;
+        if (msg.type === 'sync' || msg.type === 'update') {
+          countEl.textContent = String(msg.count);
+        }
+      } catch {}
+    };
+    ws.onclose = ()=> setTimeout(connect, 1000);
+  }
+  connect();
+})();
+</script>
+</body>
+</html>

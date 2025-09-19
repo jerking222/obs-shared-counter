@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Shared Counter – Remote</title>
+<style>
+  html, body { height:100%; margin:0; background:#0b0f14; color:#e6edf3; }
+  body { display:grid; place-items:center; font-family: system-ui,Segoe UI,Roboto,Arial,sans-serif; }
+  .wrap { text-align:center; }
+  .count { font-size: clamp(48px, 14vw, 160px); font-weight: 900; margin-bottom: .25em; }
+  .row { display:flex; gap:12px; justify-content:center; margin: 8px 0; }
+  button { font-size: 20px; padding: 14px 18px; border-radius: 12px; border: none; cursor: pointer; }
+  .primary { font-weight: 800; }
+  .hint { opacity:.7; font-size: 13px; margin-top: 6px; }
+  input[type="text"] { padding:10px 12px; border-radius: 10px; border:1px solid #2d333b; background:#0e141a; color:#e6edf3;}
+  .secret { margin-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="count" id="count">0</div>
+    <div class="row">
+      <button id="dec">-1</button>
+      <button id="inc" class="primary">+1</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div class="row">
+      <input id="room" type="text" placeholder="room (optional)" />
+      <input id="secret" class="secret" type="text" placeholder="secret (if set on server)" />
+    </div>
+    <div class="hint">Press <b>Space</b> to +1 · <b>R</b> to reset · <b>Arrow keys</b> ±1</div>
+  </div>
+<script>
+(function(){
+  const countEl = document.getElementById('count');
+  const incBtn = document.getElementById('inc');
+  const decBtn = document.getElementById('dec');
+  const resetBtn = document.getElementById('reset');
+  const roomInp = document.getElementById('room');
+  const secretInp = document.getElementById('secret');
+
+  const params = new URLSearchParams(location.search);
+  roomInp.value = params.get('room') || '';
+  secretInp.value = params.get('secret') || '';
+
+  let room = roomInp.value || 'default';
+  let secret = secretInp.value || undefined;
+
+  let ws;
+  function connect(){
+    if (ws) try { ws.close(); } catch {}
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}?room=${encodeURIComponent(room)}`);
+    ws.onmessage = (ev)=>{
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.room !== room) return;
+        if (msg.type === 'sync' || msg.type === 'update') {
+          countEl.textContent = String(msg.count);
+        }
+      } catch {}
+    };
+    ws.onclose = ()=> setTimeout(connect, 1000);
+  }
+  connect();
+
+  function send(obj){
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ ...obj, secret, room }));
+  }
+
+  incBtn.addEventListener('click', ()=> send({type:'inc', n:1}));
+  decBtn.addEventListener('click', ()=> send({type:'dec', n:1}));
+  resetBtn.addEventListener('click', ()=> send({type:'reset'}));
+
+  window.addEventListener('keydown', (e)=>{
+    if (e.repeat) return;
+    if (e.code === 'Space') { e.preventDefault(); send({type:'inc', n:1}); }
+    else if (e.key === 'r' || e.key === 'R' || e.key === '0') { send({type:'reset'}); }
+    else if (e.key === 'ArrowUp') { send({type:'inc', n:1}); }
+    else if (e.key === 'ArrowDown') { send({type:'dec', n:1}); }
+  }, {passive:false});
+
+  roomInp.addEventListener('change', ()=>{
+    room = roomInp.value.trim() || 'default';
+    connect();
+  });
+  secretInp.addEventListener('change', ()=>{
+    secret = secretInp.value.trim() || undefined;
+  });
+})();
+</script>
+</body>
+</html>
